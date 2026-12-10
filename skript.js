@@ -474,6 +474,7 @@ const modeInitialsHintButton = document.getElementById('mode-initials-hint');
 const modeOriginalButton = document.getElementById('mode-original');
 const originalView = document.getElementById('original-view');
 const originalLabel = document.getElementById('original-label');
+const originalLogosPassage = document.getElementById('original-logos-passage');
 const originalText = document.getElementById('original-text');
 const originalStatus = document.getElementById('original-status');
 const originalRecovery = document.getElementById('original-recovery');
@@ -1419,6 +1420,38 @@ async function loadOriginalFile(sourceKey) {
   renderOriginalVerse();
 }
 
+// Logos erwartet englische Buchbezeichner, nicht die Loccumer Kürzel.
+const LOGOS_BOOKS = {
+  Gen: 'Ge', Ex: 'Ex', Lev: 'Le', Num: 'Nu', Dtn: 'Dt', Jos: 'Jos',
+  Ri: 'Jdg', Rut: 'Ru', '1 Sam': '1Sa', '2 Sam': '2Sa',
+  '1 Kön': '1Ki', '2 Kön': '2Ki', '1 Chr': '1Ch', '2 Chr': '2Ch',
+  Esra: 'Ezr', Neh: 'Ne', Est: 'Es', Ijob: 'Job', Ps: 'Ps', Spr: 'Pr',
+  Koh: 'Ec', Hld: 'So', Jes: 'Is', Jer: 'Je', Klgl: 'La', Ez: 'Eze',
+  Dan: 'Da', Hos: 'Ho', 'Joël': 'Joe', Am: 'Am', Obd: 'Ob', Jona: 'Jon',
+  Mi: 'Mic', Nah: 'Na', Hab: 'Hab', Zef: 'Zep', Hag: 'Hag', Sach: 'Zec', Mal: 'Mal',
+  Mt: 'Mt', Mk: 'Mk', Lk: 'Lk', Joh: 'Jn', Apg: 'Ac', 'Röm': 'Ro',
+  '1 Kor': '1Co', '2 Kor': '2Co', Gal: 'Ga', Eph: 'Eph', Phil: 'Php', Kol: 'Col',
+  '1 Thess': '1Th', '2 Thess': '2Th', '1 Tim': '1Ti', '2 Tim': '2Ti',
+  Tit: 'Tt', Phlm: 'Phm', Hebr: 'Heb', Jak: 'Jas', '1 Petr': '1Pe', '2 Petr': '2Pe',
+  '1 Joh': '1Jn', '2 Joh': '2Jn', '3 Joh': '3Jn', Jud: 'Jud', Offb: 'Re',
+  Tob: 'Tob', Jdt: 'Jdt', '1 Makk': '1Macc', '2 Makk': '2Macc',
+  Weish: 'Wis', Sir: 'Sir', Bar: 'Bar', '1 Esr': '1Esd', '2 Esr': '2Esd',
+  '3 Esr': '3Esd', '4 Esr': '4Esd', '3 Makk': '3Macc', '4 Makk': '4Macc',
+  GebMan: 'PrMan', BrJer: 'EpJer'
+};
+
+function logosGuideUrl(params) {
+  const url = new URL('https://ref.ly/logos4/Guide');
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  return url.href;
+}
+
+function logosPassageUrl(item) {
+  const book = LOGOS_BOOKS[item.book];
+  if (!book) return null;
+  return logosGuideUrl({t: 'Passage Guide', ref: `Bible.${book}${item.chapter}.${item.verse}`});
+}
+
 function renderOriginalVerse() {
   if (learningMode !== 'original' || detailView.hidden) return;
   const item = verses.find(entry => entry.id === activeDetailId);
@@ -1430,6 +1463,15 @@ function renderOriginalVerse() {
   originalText.dir = isHebrew ? 'rtl' : 'ltr';
   originalLabel.textContent = `${isHebrew ? 'Hebräisch' : 'Griechisch'} · ${source.name}`;
   originalTranslation.textContent = getVerseText(item.book, item.chapter, item.verse);
+  const passageUrl = logosPassageUrl(item);
+  originalLogosPassage.hidden = !passageUrl;
+  if (passageUrl) {
+    originalLogosPassage.href = passageUrl;
+    originalLogosPassage.title = `Bibelstellen-Assistent in Logos: ${formatReference(item)}`;
+  } else {
+    originalLogosPassage.removeAttribute('href');
+  }
+  originalText.replaceChildren();
   originalText.hidden = true;
   originalStatus.hidden = true;
   originalStatus.classList.remove('error');

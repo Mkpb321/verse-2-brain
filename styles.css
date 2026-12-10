@@ -198,6 +198,13 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 #word-by-word-restart, #initials-hint-toggle { min-height: 40px; }
 /* Urtext und deutsche Übersetzung werden übereinander angezeigt. */
 .original-view { min-width: 0; }
+.original-logos-link {
+  display: inline-block; margin-top: 12px; padding: 4px 0;
+  color: var(--muted); font-size: .78rem; line-height: 1.4;
+  text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: .18em;
+}
+.original-logos-link:hover, .original-logos-link:focus-visible { color: var(--text); }
 .original-label {
   margin: 0 0 8px; color: var(--muted); font-size: .82rem; font-weight: 700;
 }
