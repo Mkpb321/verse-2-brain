@@ -75,15 +75,16 @@ async function download(url, name, saved) {
       if (saved?.headers.get('etag')) headers.set('If-None-Match', saved.headers.get('etag'));
       if (saved?.headers.get('last-modified')) headers.set('If-Modified-Since', saved.headers.get('last-modified'));
       try {
-        const res = await fetch(url, {headers, cache: 'no-cache'});
+        const res = await fetch(url, {headers, cache: name === MEDIA && !saved ? 'no-store' : 'no-cache'});
         if (res.status === 304 && saved) { await checked(url); return saved; }
         if (complete(res)) {
           if (await put(name, url, res.clone())) await checked(url);
           return res;
         }
-        // Fehlende Dateien kurz merken, aber keinen bereits guten Cache löschen.
+        // Medien-404 nie merken: neue Uploads beim nächsten Zugriff entdecken.
+        // Fehlende Bibel-/Icon-Dateien weiterhin kurz merken. Gute Dateien behalten.
         if (!saved && (res.status === 404 || res.status === 410 || isHTML(res))) {
-          await checked(url, 404);
+          if (name !== MEDIA) await checked(url, 404);
           return new Response(null, {status: 404});
         }
         return saved || res;
@@ -104,7 +105,9 @@ async function resource(event, url, name) {
     event.waitUntil(refresh(url, name, saved).catch(() => {}));
     return saved;
   }
-  if ((await freshCheck(url, HOUR))?.status === 404) return new Response(null, {status: 404});
+  if (name !== MEDIA && (await freshCheck(url, HOUR))?.status === 404) {
+    return new Response(null, {status: 404});
+  }
   return download(url, name);
 }
 
@@ -116,11 +119,11 @@ async function mediaHead(event, url) {
     event.waitUntil(refresh(url, MEDIA, saved).catch(() => {}));
     return new Response(null, {headers: saved.headers});
   }
-  if ((await freshCheck(url, HOUR))?.status === 404) return new Response(null, {status: 404});
+  // Alte negative Cache-Einträge bewusst ignorieren; auch den HTTP-Cache
+  // für diese Existenzprüfung nicht verwenden. Vorhandene Medien bleiben lokal.
   try {
-    const res = await fetch(url, {method: 'HEAD', cache: 'no-cache'});
+    const res = await fetch(url, {method: 'HEAD', cache: 'no-store'});
     if (res.status === 404 || res.status === 410 || isHTML(res)) {
-      await checked(url, 404);
       return new Response(null, {status: 404});
     }
     return res;
