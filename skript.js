@@ -1865,5 +1865,29 @@ document.getElementById('json-file').addEventListener('change', async event => {
 
 window.addEventListener('hashchange', renderRoute);
 searchButton.disabled = true;
-renderRoute();
-loadBibleFile();
+// Auf GitHub Pages (HTTPS) ohne Backend: lokale Dateien per Service Worker speichern.
+async function startOfflineCache() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  const prepare = () => {
+    if (navigator.onLine) navigator.serviceWorker.controller?.postMessage('V2B_PREPARE');
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', prepare);
+  window.addEventListener('online', prepare);
+  try {
+    // Die Erstinstallation darf das Laden der Anwendung nicht dauerhaft blockieren.
+    await Promise.race([
+      navigator.serviceWorker.register('./sw.js', {updateViaCache: 'none'}).then(async () => {
+        await navigator.serviceWorker.ready;
+        if (!navigator.serviceWorker.controller) {
+          await new Promise(resolve => navigator.serviceWorker.addEventListener('controllerchange', resolve, {once: true}));
+        }
+      }),
+      new Promise(resolve => setTimeout(resolve, 5000))
+    ]);
+    prepare();
+  } catch (_) { /* Ohne Service Worker funktioniert die App weiterhin online. */ }
+}
+startOfflineCache().finally(() => {
+  renderRoute();
+  loadBibleFile();
+});
