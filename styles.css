@@ -367,3 +367,21 @@ button:focus-visible, a:focus-visible, input:focus-visible {
 .statistics-swatch { display: inline-block; width: 12px; height: 12px; }
 .statistics-chart + .statistics-note { margin: 10px 0 0; }
 @media (max-width: 460px) { .statistics-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Hilfstool: Vorschau und Massenbearbeitung der Lerndaten. */
+.distribution-dialog { width: min(530px, calc(100vw - 20px)); }
+.distribution-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.distribution-dialog .setting-row { cursor: default; }
+.distribution-dialog select { width: 100%; min-width: 0; min-height: 36px; padding: 4px; border: 1px solid var(--input-border); border-radius: 0; background: var(--input-bg); color: var(--text); font: inherit; font-size: 16px; }
+.distribution-dialog select:focus-visible, .distribution-preview:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.distribution-dialog .date-controls input { min-width: 0; }
+.distribution-preview { max-height: min(35vh, 300px); overflow: auto; border: 1px solid var(--line); }
+.distribution-table { width: 100%; border-collapse: collapse; font-size: .79rem; font-variant-numeric: tabular-nums; }
+.distribution-table th, .distribution-table td { text-align: left; padding: 7px 5px; border-bottom: 1px solid var(--line); }
+.distribution-table th { position: sticky; top: 0; background: var(--bg); }
+.distribution-table td:first-child { overflow-wrap: anywhere; }
+.distribution-table td:not(:first-child) { white-space: nowrap; }
+.distribution-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; padding: 12px 0 7px; }
+.distribution-actions button { min-height: 36px; }
+#distribution-feedback { line-height: 1.4; }
+@media (max-width: 460px) { .distribution-fields { grid-template-columns: 1fr; gap: 0; } }

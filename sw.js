@@ -3,7 +3,7 @@
 const ROOT = self.registration.scope;
 const urlFor = path => new URL(path, ROOT).href;
 const PREFIX = `verse2brain:${ROOT}:`;
-const SHELL = PREFIX + 'shell-slim-2';
+const SHELL = PREFIX + 'shell-slim-3';
 // Die vorhandenen Medien-/Bibel-Caches der großen PWA weiterverwenden.
 const DATA = PREFIX + 'data-v2';
 const MEDIA = PREFIX + 'media-v2';

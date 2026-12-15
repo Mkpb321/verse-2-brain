@@ -175,6 +175,54 @@
     <div class="setting-row statistics-setting">
       <button id="open-statistics" type="button">Statistiken <span aria-hidden="true">→</span></button>
     </div>
+    <div class="setting-row statistics-setting">
+      <button id="open-date-distribution" type="button" aria-haspopup="dialog">Lerndaten verteilen <span aria-hidden="true">→</span></button>
+    </div>
+  </dialog>
+  <dialog id="date-distribution-dialog" class="settings-dialog distribution-dialog" aria-labelledby="distribution-title">
+    <header class="settings-header">
+      <h2 id="distribution-title">Lerndaten verteilen</h2>
+      <button id="distribution-close" type="button" class="icon-button" aria-label="Hilfstool schließen" title="Schließen">×</button>
+    </header>
+    <p class="statistics-intro">Alle gespeicherten Verse gleichmässig über einen Zeitraum verteilen. Das Ende eines Verses entspricht dem Start des nächsten.</p>
+    <div class="distribution-fields">
+      <div class="setting-row date-setting">
+        <label for="distribution-start">Erster Start</label>
+        <div class="date-controls">
+          <input id="distribution-start" type="date" min="0001-01-01" max="9999-12-31" value="2026-10-23" required>
+        </div>
+      </div>
+      <div class="setting-row date-setting">
+        <label for="distribution-end">Letzter Start</label>
+        <div class="date-controls">
+          <input id="distribution-end" type="date" min="0001-01-01" max="9999-12-31" required>
+          <button id="distribution-today" type="button">Heute</button>
+        </div>
+      </div>
+    </div>
+    <label class="setting-row date-setting" for="distribution-order">
+      <span>Reihenfolge</span>
+      <select id="distribution-order">
+        <option value="reverse">Von unten nach oben (älteste zuerst bei Standardreihenfolge)</option>
+        <option value="forward">Von oben nach unten (Listenreihenfolge)</option>
+      </select>
+    </label>
+    <label class="setting-row" for="distribution-finish-last">
+      <span>Auch letzten Vers am letzten gewählten Tag abschließen</span>
+      <input id="distribution-finish-last" type="checkbox">
+    </label>
+    <p id="distribution-summary" class="statistics-note" role="status" aria-live="polite"></p>
+    <div id="distribution-preview" class="distribution-preview" tabindex="0" aria-label="Vorschau der neuen Lerndaten" hidden>
+      <table class="distribution-table">
+        <thead><tr><th scope="col">Vers</th><th scope="col">Start</th><th scope="col">Ende</th></tr></thead>
+        <tbody id="distribution-rows"></tbody>
+      </table>
+    </div>
+    <p id="distribution-feedback" class="message" role="status" aria-live="polite" hidden></p>
+    <div class="distribution-actions">
+      <button id="distribution-cancel" type="button">Zurück</button>
+      <button id="distribution-apply" type="button" disabled>Alle Lerndaten übernehmen</button>
+    </div>
   </dialog>
 </body>
 </html>

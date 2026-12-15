@@ -934,6 +934,152 @@ for (const {key, input, prefix} of dateFields) {
   });
 }
 
+// Einmalige, bewusst ausgelöste Massenbearbeitung. Keine Änderung der Listenreihenfolge.
+function buildDateDistribution(items, start, end, order = 'reverse', finishLast = false) {
+  if (!items.length || !normalizeLearningDate(start) || !normalizeLearningDate(end) || end < start) return [];
+  const ordered = order === 'forward' ? [...items] : [...items].reverse();
+  const first = Date.parse(start), day = 86400000;
+  const span = (Date.parse(end) - first) / day;
+  // Rundung auf Kalendertage verteilt auch ungerade Abstände gleichmässig.
+  const starts = ordered.map((_, i) => new Date(first + day * Math.round(
+    ordered.length === 1 ? 0 : i * span / (ordered.length - 1)
+  )).toISOString().slice(0, 10));
+  return ordered.map((item, i) => ({item, learningStart: starts[i],
+    learningEnd: starts[i + 1] || (finishLast ? end : '')}));
+}
+
+const distributionDialog = document.getElementById('date-distribution-dialog');
+const distributionStart = document.getElementById('distribution-start');
+const distributionEnd = document.getElementById('distribution-end');
+const distributionOrder = document.getElementById('distribution-order');
+const distributionFinishLast = document.getElementById('distribution-finish-last');
+const distributionSummary = document.getElementById('distribution-summary');
+const distributionPreview = document.getElementById('distribution-preview');
+const distributionRows = document.getElementById('distribution-rows');
+const distributionFeedback = document.getElementById('distribution-feedback');
+const distributionApply = document.getElementById('distribution-apply');
+let distributionOpeningHash = '';
+let distributionStorageSnapshot = null;
+let distributionStorageReadable = false;
+
+function distributionMessage(text = '', error = false) {
+  distributionFeedback.textContent = text;
+  distributionFeedback.classList.toggle('error', error);
+  distributionFeedback.hidden = !text;
+}
+
+function distributionPlan() {
+  return buildDateDistribution(verses, distributionStart.value, distributionEnd.value,
+    distributionOrder.value, distributionFinishLast.checked);
+}
+
+function displayLearningDate(value) {
+  return value ? value.split('-').reverse().join('.') : '—';
+}
+
+function renderDistributionPreview() {
+  distributionMessage();
+  distributionRows.replaceChildren();
+  distributionPreview.hidden = true;
+  distributionApply.disabled = true;
+  const start = normalizeLearningDate(distributionStart.value);
+  const end = normalizeLearningDate(distributionEnd.value);
+  if (!verses.length) {
+    distributionSummary.textContent = 'Noch keine Verse gespeichert.';
+    return;
+  }
+  if (!start || !end || end < start) {
+    distributionSummary.textContent = 'Bitte einen gültigen Zeitraum wählen. Der letzte Start darf nicht vor dem ersten Start liegen.';
+    return;
+  }
+  const plan = distributionPlan();
+  const changed = plan.filter(row => row.learningStart !== row.item.learningStart || row.learningEnd !== row.item.learningEnd);
+  const overwritten = changed.filter(row => row.item.learningStart || row.item.learningEnd).length;
+  const sameDay = plan.some((row, i) => i > 0 && row.learningStart === plan[i - 1].learningStart);
+  const notes = [`${plan.length} ${plan.length === 1 ? 'Vers' : 'Verse'} · ${changed.length} geändert · ${overwritten} mit vorhandenen Lerndaten werden überschrieben.`];
+  if (sameDay) notes.push('Der Zeitraum enthält zu wenige Tage für unterschiedliche Startdaten. Mehrere Verse starten deshalb am selben Tag.');
+  if (plan.length === 1) notes.push('Bei nur einem Vers wird der erste Start verwendet.');
+  if (!distributionFinishLast.checked) notes.push('Der letzte Vers bleibt ohne Enddatum.');
+  if (!distributionStorageReadable) notes.push('Die lokale Speicherung ist nicht verfügbar.');
+  distributionSummary.textContent = notes.join(' ');
+  const fragment = document.createDocumentFragment();
+  for (const row of plan) {
+    const tr = document.createElement('tr');
+    for (const value of [formatReference(row.item), displayLearningDate(row.learningStart), displayLearningDate(row.learningEnd)]) {
+      const td = document.createElement('td');
+      td.textContent = value;
+      tr.append(td);
+    }
+    fragment.append(tr);
+  }
+  distributionRows.append(fragment);
+  distributionPreview.hidden = false;
+  distributionApply.disabled = !changed.length || !distributionStorageReadable;
+}
+
+function openDateDistribution() {
+  distributionOpeningHash = location.hash;
+  distributionStart.value = '2026-10-23';
+  distributionEnd.value = localToday();
+  distributionOrder.value = 'reverse';
+  distributionFinishLast.checked = false;
+  try {
+    distributionStorageSnapshot = localStorage.getItem(STORAGE_KEY);
+    distributionStorageReadable = true;
+  } catch (_) { distributionStorageReadable = false; }
+  renderDistributionPreview();
+  settingsDialog.close();
+  distributionDialog.showModal();
+}
+
+document.getElementById('open-date-distribution').addEventListener('click', openDateDistribution);
+for (const input of [distributionStart, distributionEnd, distributionOrder, distributionFinishLast]) {
+  input.addEventListener('change', renderDistributionPreview);
+}
+document.getElementById('distribution-today').addEventListener('click', () => {
+  distributionEnd.value = localToday();
+  renderDistributionPreview();
+});
+for (const id of ['distribution-close', 'distribution-cancel']) {
+  document.getElementById(id).addEventListener('click', () => distributionDialog.close());
+}
+distributionDialog.addEventListener('close', () => {
+  if (location.hash === distributionOpeningHash && !settingsDialog.open) {
+    syncLearningDateSettings();
+    settingsDialog.showModal();
+    document.getElementById('open-date-distribution').focus();
+  }
+});
+distributionApply.addEventListener('click', () => {
+  const plan = distributionPlan();
+  if (!plan.length || distributionApply.disabled) return;
+  const changed = plan.filter(row => row.learningStart !== row.item.learningStart || row.learningEnd !== row.item.learningEnd);
+  if (!changed.length) return;
+  if (!window.confirm(`Lerndaten für ${changed.length} Verse übernehmen? Vorhandene Start- und Enddaten dieser Verse werden ersetzt.`)) return;
+  try {
+    if (localStorage.getItem(STORAGE_KEY) !== distributionStorageSnapshot) {
+      distributionApply.disabled = true;
+      distributionMessage('Die gespeicherte Liste wurde zwischenzeitlich geändert. Bitte die Anwendung neu laden und die Verteilung erneut öffnen.', true);
+      return;
+    }
+  } catch (_) {
+    distributionMessage('Lokale Speicherung ist nicht verfügbar.', true);
+    return;
+  }
+  const previous = changed.map(({item}) => ({item, learningStart: item.learningStart, learningEnd: item.learningEnd}));
+  for (const {item, learningStart, learningEnd} of changed) Object.assign(item, {learningStart, learningEnd});
+  if (!saveList()) {
+    for (const {item, learningStart, learningEnd} of previous) Object.assign(item, {learningStart, learningEnd});
+    distributionMessage('Lerndaten konnten nicht gespeichert werden. Es wurden keine Änderungen übernommen.', true);
+    return;
+  }
+  // saveList schreibt genau diese Darstellung in den lokalen Speicher.
+  distributionStorageSnapshot = JSON.stringify(verses);
+  syncLearningDateSettings();
+  renderDistributionPreview();
+  distributionMessage(`Lerndaten für ${changed.length} ${changed.length === 1 ? 'Vers' : 'Verse'} gespeichert.`);
+});
+
 document.getElementById('open-statistics').addEventListener('click', () => {
   settingsDialog.close();
   location.hash = '#statistiken';
@@ -1971,6 +2117,7 @@ function renderStatistics() {
 }
 
 function renderRoute() {
+  if (distributionDialog.open && location.hash !== distributionOpeningHash) distributionDialog.close();
   if (location.hash === '#statistiken') {
     const entering = statisticsView.hidden;
     if (entering) {
