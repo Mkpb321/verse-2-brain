@@ -460,6 +460,16 @@ async function loadBibleFile() {
 
 const listView = document.getElementById('list-view');
 const detailView = document.getElementById('detail-view');
+const statisticsView = document.getElementById('statistics-view');
+const statisticsContent = document.getElementById('statistics-content');
+const statisticsBack = document.getElementById('statistics-back');
+const verseDateSettings = document.getElementById('verse-date-settings');
+const learningDateMessage = document.getElementById('learning-date-message');
+const dateFields = [
+  {key: 'learningStart', input: document.getElementById('setting-learning-start'), prefix: 'learning-start'},
+  {key: 'learningEnd', input: document.getElementById('setting-learning-end'), prefix: 'learning-end'}
+];
+let statisticsReturnHash = '#liste';
 const listElement = document.getElementById('verse-list');
 const emptyState = document.getElementById('empty-state');
 const countElement = document.getElementById('verse-count');
@@ -783,7 +793,10 @@ function saveSettings() {
 applySettings();
 
 for (const trigger of document.querySelectorAll('.settings-trigger')) {
-  trigger.addEventListener('click', () => settingsDialog.showModal());
+  trigger.addEventListener('click', () => {
+    syncLearningDateSettings();
+    settingsDialog.showModal();
+  });
 }
 document.getElementById('settings-close').addEventListener('click', () => settingsDialog.close());
 settingsDialog.addEventListener('click', event => {
@@ -826,6 +839,24 @@ for (const [field, input] of [
   });
 }
 
+// Kalendertage als ISO-Datum ohne Uhrzeit speichern. Alte Einträge bleiben leer.
+function normalizeLearningDate(value) {
+  if (typeof value !== 'string' || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const time = Date.parse(value + 'T00:00:00Z');
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value ? value : '';
+}
+
+function localToday() {
+  const now = new Date();
+  return `${String(now.getFullYear()).padStart(4, '0')}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function learningDuration(item) {
+  if (!item.learningStart || !item.learningEnd || item.learningEnd < item.learningStart) return null;
+  // UTC-Differenz reiner Kalendertage: unabhängig von Sommer-/Winterzeit.
+  return (Date.parse(item.learningEnd) - Date.parse(item.learningStart)) / 86400000;
+}
+
 function loadList() {
   try {
     const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
@@ -834,7 +865,9 @@ function loadList() {
         BOOK_BY_ABBR.has(item.book) && Number.isInteger(item.chapter) &&
         item.chapter > 0 && Number.isInteger(item.verse) && item.verse > 0)
       .map(item => ({id: item.id, book: item.book, chapter: item.chapter,
-        verse: item.verse, open: item.open === true}));
+        verse: item.verse, open: item.open === true,
+        learningStart: normalizeLearningDate(item.learningStart),
+        learningEnd: normalizeLearningDate(item.learningEnd)}));
   } catch (_error) {
     return [];
   }
@@ -845,10 +878,66 @@ let verses = loadList();
 function saveList() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(verses));
+    return true;
   } catch (_error) {
     showMessage('Lokale Speicherung ist in diesem Browser nicht verfügbar.', true);
+    return false;
   }
 }
+
+function currentDateItem() {
+  return detailView.hidden ? null : verses.find(item => item.id === activeDetailId);
+}
+
+function setLearningDateMessage(text = '') {
+  learningDateMessage.textContent = text;
+  learningDateMessage.hidden = !text;
+}
+
+function syncLearningDateSettings() {
+  const item = currentDateItem();
+  verseDateSettings.hidden = !item;
+  for (const {key, input, prefix} of dateFields) {
+    input.value = item?.[key] || '';
+    document.getElementById(prefix + '-clear').disabled = !input.value;
+  }
+  setLearningDateMessage(item?.learningStart && item.learningEnd && item.learningEnd < item.learningStart
+    ? 'Ende liegt vor dem Start. Dieser Zeitraum zählt nicht zur Lerndauer.' : '');
+}
+
+function updateLearningDate(field, value) {
+  const item = currentDateItem();
+  if (!item) return;
+  const date = normalizeLearningDate(value);
+  if (value && !date) {
+    syncLearningDateSettings();
+    setLearningDateMessage('Bitte ein gültiges Datum wählen.');
+    return;
+  }
+  const previous = item[field];
+  item[field] = date;
+  const saved = saveList();
+  if (!saved) item[field] = previous;
+  syncLearningDateSettings();
+  if (!saved) setLearningDateMessage('Datum konnte nicht gespeichert werden.');
+}
+
+for (const {key, input, prefix} of dateFields) {
+  input.addEventListener('change', () => {
+    if (input.validity.badInput) return;
+    updateLearningDate(key, input.value);
+  });
+  document.getElementById(prefix + '-today').addEventListener('click', () => updateLearningDate(key, localToday()));
+  document.getElementById(prefix + '-clear').addEventListener('click', () => {
+    updateLearningDate(key, '');
+    input.focus();
+  });
+}
+
+document.getElementById('open-statistics').addEventListener('click', () => {
+  settingsDialog.close();
+  location.hash = '#statistiken';
+});
 
 function showMessage(text, error = false) {
   messageElement.textContent = text;
@@ -1750,7 +1839,161 @@ learningInput.addEventListener('compositionend', () => {
   handleLearningCharacters(value);
 });
 
+// Globale Statistiken: unabhängig von Bibeltexten und ohne externe Bibliotheken.
+function collectStatistics(items) {
+  const totals = {total: items.length, started: 0, ended: 0, open: 0, none: 0, endOnly: 0, invalid: 0};
+  const months = new Map(), books = new Map(), durations = [];
+  function countMonth(date, field) {
+    if (!date) return;
+    const key = date.slice(0, 7);
+    if (!months.has(key)) months.set(key, {started: 0, ended: 0});
+    months.get(key)[field]++;
+  }
+  for (const item of items) {
+    const start = item.learningStart, end = item.learningEnd;
+    if (start) totals.started++;
+    if (end) totals.ended++;
+    if (start && !end) totals.open++;
+    if (!start && !end) totals.none++;
+    if (!start && end) totals.endOnly++;
+    if (start && end && end < start) totals.invalid++;
+    countMonth(start, 'started');
+    countMonth(end, 'ended');
+    books.set(item.book, (books.get(item.book) || 0) + 1);
+    const duration = learningDuration(item);
+    if (duration !== null) durations.push(duration);
+  }
+  return {totals, months, books, durations};
+}
+
+function statisticsElement(tag, className, text) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function statisticsSection(title, description) {
+  const section = statisticsElement('section', 'statistics-section');
+  section.append(statisticsElement('h2', '', title), statisticsElement('p', 'statistics-note', description));
+  statisticsContent.append(section);
+  return section;
+}
+
+function statisticsBar(value, max, kind) {
+  const row = statisticsElement('div', 'statistics-bar-line');
+  const track = statisticsElement('div', 'statistics-track');
+  const bar = statisticsElement('div', `statistics-bar ${kind}`);
+  bar.style.width = `${max > 0 ? value / max * 100 : 0}%`;
+  track.setAttribute('aria-hidden', 'true');
+  track.append(bar);
+  row.append(track, statisticsElement('span', 'statistics-value', String(value)));
+  return row;
+}
+
+function statisticsBars(section, rows, max, kind = 'bar-neutral') {
+  const chart = statisticsElement('div', 'statistics-chart');
+  for (const [label, value, color] of rows) {
+    const row = statisticsElement('div', 'statistics-chart-row');
+    row.append(statisticsElement('span', 'statistics-label', label), statisticsBar(value, max, color || kind));
+    chart.append(row);
+  }
+  section.append(chart);
+}
+
+function renderStatistics() {
+  const {totals: t, months, books, durations} = collectStatistics(verses);
+  statisticsContent.replaceChildren();
+  const number = new Intl.NumberFormat('de-CH', {maximumFractionDigits: 1});
+  const mean = durations.length ? number.format(durations.reduce((a, b) => a + b, 0) / durations.length) + ' Tage' : '–';
+  const percent = t.total ? Math.round(t.ended / t.total * 100) : 0;
+  const metrics = statisticsElement('div', 'statistics-metrics');
+  for (const [label, value] of [
+    ['Gespeicherte Verse', t.total], ['Mit Startdatum', t.started],
+    ['In Arbeit', t.open], ['Mit Enddatum', t.ended],
+    ['Abgeschlossen', t.total ? `${percent} %` : '–'], ['Ø Lerndauer', mean]
+  ]) {
+    const metric = statisticsElement('div', 'statistics-metric');
+    metric.append(statisticsElement('strong', '', String(value)), statisticsElement('span', '', label));
+    metrics.append(metric);
+  }
+  statisticsContent.append(metrics);
+  if (!t.total) {
+    statisticsContent.append(statisticsElement('p', 'empty', 'Noch keine Verse gespeichert. Füge in der Übersicht Verse hinzu.'));
+    return;
+  }
+  const status = statisticsSection('Lernstatus', 'Ein Enddatum markiert einen Vers als abgeschlossen, auch wenn kein Startdatum gesetzt ist.');
+  statisticsBars(status, [
+    ['Ohne Lerndaten', t.none, 'bar-neutral'], ['In Arbeit', t.open, 'bar-start'],
+    ['Abgeschlossen', t.ended, 'bar-end']
+  ], t.total);
+
+  const history = statisticsSection('Starts und Abschlüsse pro Monat', 'Alle Monate mit eingetragenen Lerndaten, chronologisch. Monate ohne Einträge werden ausgelassen.');
+  if (!months.size) history.append(statisticsElement('p', 'empty', 'Noch keine Start- oder Enddaten eingetragen.'));
+  else {
+    const legend = statisticsElement('div', 'statistics-legend');
+    for (const [label, kind] of [['Starts', 'bar-start'], ['Abschlüsse', 'bar-end']]) {
+      const item = statisticsElement('span', 'statistics-legend-item');
+      item.append(statisticsElement('span', `statistics-swatch ${kind}`), document.createTextNode(label));
+      legend.append(item);
+    }
+    history.append(legend);
+    const sorted = [...months].sort(([a], [b]) => a.localeCompare(b));
+    const max = sorted.reduce((n, [, v]) => Math.max(n, v.started, v.ended), 1);
+    const chart = statisticsElement('div', 'statistics-chart');
+    const formatter = new Intl.DateTimeFormat('de-CH', {month: 'short', year: 'numeric', timeZone: 'UTC'});
+    for (const [key, value] of sorted) {
+      const row = statisticsElement('div', 'statistics-chart-row');
+      const bars = statisticsElement('div', 'statistics-paired-bars');
+      const start = statisticsBar(value.started, max, 'bar-start');
+      const end = statisticsBar(value.ended, max, 'bar-end');
+      start.prepend(statisticsElement('span', 'sr-only', 'Starts: '));
+      end.prepend(statisticsElement('span', 'sr-only', 'Abschlüsse: '));
+      bars.append(start, end);
+      row.append(statisticsElement('span', 'statistics-label', formatter.format(new Date(key + '-01T00:00:00Z'))), bars);
+      chart.append(row);
+    }
+    history.append(chart);
+  }
+
+  const duration = statisticsSection('Lerndauer', `${durations.length} Verse mit gültigem Start- und Enddatum. Kalendertage zwischen den Daten; am selben Tag = 0 Tage.`);
+  if (!durations.length) duration.append(statisticsElement('p', 'empty', 'Noch keine vollständigen, gültigen Lernzeiträume.'));
+  else {
+    const buckets = [0, 0, 0, 0, 0, 0];
+    for (const d of durations) buckets[d === 0 ? 0 : d <= 3 ? 1 : d <= 7 ? 2 : d <= 14 ? 3 : d <= 30 ? 4 : 5]++;
+    statisticsBars(duration, ['0 Tage', '1–3 Tage', '4–7 Tage', '8–14 Tage', '15–30 Tage', '31+ Tage'].map((label, i) => [label, buckets[i]]), Math.max(...buckets), 'bar-end');
+  }
+  if (t.endOnly || t.invalid) duration.append(statisticsElement('p', 'statistics-note', `Nicht in der Lerndauer enthalten: ${t.endOnly} ohne Startdatum, ${t.invalid} mit Ende vor Start.`));
+
+  const distribution = statisticsSection('Verse pro Bibelbuch', 'Verteilung aller gespeicherten Einträge, unabhängig vom Lernstatus.');
+  const bookRows = [...books].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'de'));
+  statisticsBars(distribution, bookRows, bookRows[0][1]);
+}
+
 function renderRoute() {
+  if (location.hash === '#statistiken') {
+    const entering = statisticsView.hidden;
+    if (entering) {
+      if (settingsDialog.open) settingsDialog.close();
+      if (!detailView.hidden && activeDetailId) statisticsReturnHash = `#vers/${encodeURIComponent(activeDetailId)}`;
+      else statisticsReturnHash = '#liste';
+      activeDetailId = null;
+      setLearningMode('read', false);
+      clearDetailMedia();
+    }
+    listView.hidden = true;
+    detailView.hidden = true;
+    statisticsView.hidden = false;
+    statisticsBack.href = statisticsReturnHash;
+    renderStatistics();
+    document.title = 'Statistiken – Verse2Brain';
+    if (entering) {
+      window.scrollTo(0, 0);
+      document.getElementById('statistics-title').focus({preventScroll: true});
+    }
+    return;
+  }
+  statisticsView.hidden = true;
   const match = location.hash.match(/^#vers\/(.+)$/);
   if (match) {
     let id;
@@ -1777,6 +2020,7 @@ function renderRoute() {
       if (learningMode === 'original') renderOriginalVerse();
       renderAdjacentVerses();
       renderDetailMedia(formatReference(item));
+      if (settingsDialog.open) syncLearningDateSettings();
       document.title = `${formatReference(item)} – Verse2Brain`;
       window.scrollTo(0, 0);
       return;
@@ -1787,6 +2031,7 @@ function renderRoute() {
   clearDetailMedia();
   listView.hidden = false;
   detailView.hidden = true;
+  if (settingsDialog.open) syncLearningDateSettings();
   document.title = 'Verse2Brain';
   renderList();
 }
@@ -1815,7 +2060,7 @@ document.getElementById('search-form').addEventListener('submit', event => {
   }
 
   verses.unshift({id: newId(), book: result.book, chapter: result.chapter,
-    verse: result.verse, open: false});
+    verse: result.verse, open: false, learningStart: '', learningEnd: ''});
   saveList();
   inputElement.value = '';
   const reference = formatReference(verses[0]);

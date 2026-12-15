@@ -118,6 +118,14 @@
         <div id="detail-image-wrap" class="detail-image-wrap" hidden></div>
       </div>
     </section>
+    <section id="statistics-view" aria-labelledby="statistics-title" hidden>
+      <header class="detail-header">
+        <a id="statistics-back" class="retro-button back-button" href="#liste" aria-label="Zurück" title="Zurück">←</a>
+        <h1 id="statistics-title" tabindex="-1">Statistiken</h1>
+      </header>
+      <p class="statistics-intro">Alle gespeicherten Verse · Grundlage sind deine manuell gesetzten Lerndaten.</p>
+      <div id="statistics-content"></div>
+    </section>
   </main>
 
   <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-title">
@@ -145,6 +153,28 @@
       <span>Verse danach</span>
       <input id="setting-verses-after" class="setting-count" type="number" inputmode="numeric" min="0" max="9999" step="1" value="5">
     </label>
+    <div id="verse-date-settings" hidden>
+      <div class="setting-row date-setting">
+        <label for="setting-learning-start">Start</label>
+        <div class="date-controls">
+          <input id="setting-learning-start" type="date" min="0001-01-01" max="9999-12-31" aria-label="Startdatum des Lernens">
+          <button id="learning-start-today" type="button" aria-label="Startdatum auf heute setzen">Heute</button>
+          <button id="learning-start-clear" type="button" aria-label="Startdatum entfernen">Leeren</button>
+        </div>
+      </div>
+      <div class="setting-row date-setting">
+        <label for="setting-learning-end">Ende</label>
+        <div class="date-controls">
+          <input id="setting-learning-end" type="date" min="0001-01-01" max="9999-12-31" aria-label="Enddatum des Lernens">
+          <button id="learning-end-today" type="button" aria-label="Enddatum auf heute setzen">Heute</button>
+          <button id="learning-end-clear" type="button" aria-label="Enddatum entfernen">Leeren</button>
+        </div>
+      </div>
+      <p id="learning-date-message" class="message error" role="status" hidden></p>
+    </div>
+    <div class="setting-row statistics-setting">
+      <button id="open-statistics" type="button">Statistiken <span aria-hidden="true">→</span></button>
+    </div>
   </dialog>
 </body>
 </html>
